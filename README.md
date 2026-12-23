@@ -2,6 +2,8 @@
 
 A small native Mac app, written in Rust, for reprogramming the buttons of a Logitech MX Master 4.
 
+![The MX Driver window: a 3D MX Master 4 with a labelled line to each control, and a side panel listing what each control does](assets/screenshot.png)
+
 The mouse floats in the middle of the window as a ray-marched 3D model. Drag to turn it all the way around, scroll to zoom. Every control has a line running to a label that says what it does right now. Click a label (or the control on the model) to change it.
 
 The model is built in code to the real mouse's proportions (12.8 cm long, 8.8 wide, 5.1 tall) and lit like a product photo. Under Colors in the side panel you can change the shell (graphite, pale grey, black, or anything from the picker) and the highlight used for the selected control.
@@ -39,6 +41,10 @@ Things to know with the older ones: the picture is always an MX Master 4 (contro
 | Wheel button, mode shift, back, forward, gesture button, haptic panel | Any preset (Mission Control, copy, paste, media keys, tabs, mouse clicks and more), your own recorded keyboard shortcut, open an app, hold and move gestures, or nothing at all |
 | Thumb wheel | Sideways scroll (built in), volume, zoom, tab switching, screen brightness |
 | Left and right buttons | Fixed. The mouse does not let software take these over. |
+
+Click a control to choose what it does:
+
+![The gesture button selected on the model, with the list of actions it can be given](assets/screenshot-editor.png)
 
 Settings live in `~/Library/Application Support/MX Driver/config.json`.
 
