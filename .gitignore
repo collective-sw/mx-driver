@@ -1,0 +1,4 @@
+/target
+/dist
+.signing-identity
+.DS_Store

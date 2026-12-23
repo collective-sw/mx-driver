@@ -1,0 +1,18 @@
+[package]
+name = "mx-driver"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }
+ctrlc = { version = "3.5.4", features = ["termination"] }
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "default_fonts", "accesskit"] }
+glam = "0.34.4"
+hidapi = "2"
+libc = "0.2.192"
+objc2 = "0.6"
+png = "0.18.1"
+pollster = "1.0.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tray-icon = { version = "0.29.0", default-features = false }

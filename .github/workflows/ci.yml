@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test and build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Unit tests
+        run: cargo test --locked
+
+      # The same build the release makes, without a certificate.
+      - name: Build the app for Apple silicon and Intel
+        run: MX_UNIVERSAL=1 ./scripts/bundle.sh
+
+      - name: Check the app
+        run: |
+          codesign --verify --strict --verbose=2 "dist/MX Driver.app"
+          lipo -archs "dist/MX Driver.app/Contents/MacOS/MX Driver"
+          "dist/MX Driver.app/Contents/MacOS/MX Driver" --glyph "$RUNNER_TEMP/glyph.png"
