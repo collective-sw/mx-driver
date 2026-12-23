@@ -10,6 +10,8 @@ A small native Mac app, written in Rust, for reprogramming the buttons of a Logi
 
 That link always gives the newest release. It needs a Mac with Apple silicon and macOS 12 or later. Open the disk image, drag MX Driver to Applications, and start it from there.
 
+After that it keeps itself up to date. MX Driver looks for a newer release when it starts and every six hours while it runs. When there is one, an update button appears in the bottom left corner of the window (and in the menu bar menu). One click downloads the release, checks that it was signed by the same developer and notarized by Apple, swaps it in and restarts. To look right away, choose Check for Updates… from the MX Driver menu at the top left, or from the menu bar icon. The check only asks GitHub for the address of the newest release. It sends nothing about you or your mouse.
+
 The mouse floats in the middle of the window as a ray-marched 3D model. Drag to turn it all the way around, scroll to zoom. Every control has a line running to a label that says what it does right now. Click a label (or the control on the model) to change it.
 
 The model is built in code to the real mouse's proportions (12.8 cm long, 8.8 wide, 5.1 tall) and lit like a product photo. Under Colors in the side panel you can change the shell (graphite, pale grey, black, or anything from the picker) and the highlight used for the selected control.
@@ -72,7 +74,8 @@ Don't run it next to Logi Options+. Both would fight over the same buttons.
 | `src/actions.rs` | Action catalogue and macOS event injection |
 | `src/config.rs` | Saved assignments and colors |
 | `src/login.rs` | Start at login |
-| `src/tray.rs` | Menu bar icon and menu |
+| `src/tray.rs` | Menu bar icon and menu, and the app menu at the top left |
+| `src/update.rs` | Looking for a newer release on GitHub and installing it |
 | `src/model.rs` | Controls, their HID++ ids and where they sit on the model |
 | `src/shader.wgsl`, `src/scene.rs` | The ray-marched mouse and camera |
 | `src/app.rs` | Window, callouts and the inspector |
@@ -81,10 +84,10 @@ Don't run it next to Logi Options+. Both would fight over the same buttons.
 
 ```sh
 cargo test                  # unit tests, no mouse needed
-cargo test -- --ignored     # asks a real, connected mouse to accept every remap (quit MX Driver first)
+cargo test -- --ignored     # the two tests below that need more than this repo
 ```
 
-The unit tests replay the reports an MX Master 4 sends and check, for every remappable button and every preset, that the right request goes to the mouse and the right action comes out. The ignored test does the first half against real hardware and puts the mouse back the way it was.
+The unit tests replay the reports an MX Master 4 sends and check, for every remappable button and every preset, that the right request goes to the mouse and the right action comes out. Two tests are ignored by default. One does the first half against a real, connected mouse and puts it back the way it was (quit MX Driver first). The other downloads the newest release from GitHub and installs it over a copy of `dist/MX Driver.app`, checking on the way that an update from another developer, or one that is not newer, is refused. It needs a build signed with your certificate.
 
 ## CI and releases
 
@@ -108,6 +111,8 @@ It builds the app for Apple silicon Macs (there is no Intel build), signs it wit
 
 Both workflows run on GitHub's Intel Mac runners, because its Apple silicon runners were never assigned to this repo's jobs. The release still builds for Apple silicon (`MX_TARGET=aarch64-apple-darwin`).
 
+Every copy of MX Driver from 0.1.1 on finds a new release by itself, so a release is also how an update reaches people. The updater downloads `MX-Driver.dmg` from the release whose tag is the newest version, so keep that file name and the `v0.1.0` style of tag.
+
 To make the same kind of build by hand: `MX_HARDENED=1 ./scripts/bundle.sh`, then `./scripts/dmg.sh` for the disk image.
 
 ## Developer commands
@@ -116,7 +121,8 @@ To make the same kind of build by hand: `MX_HARDENED=1 ./scripts/bundle.sh`, the
 cargo run -- --probe                # dump what attached Logitech devices report
 cargo run -- --selftest             # build one of each event without sending it
 cargo run --release -- --render out.png 800 600 55,28 -40,30   # offscreen renders (yaw,pitch in degrees; BODY=c2c4c6 sets the shell, DIST the camera)
-MX_SHOT=shot.png cargo run          # open the window, save a screenshot, exit
+MX_SHOT=shot.png cargo run          # open the window, save a screenshot, exit (MX_SHOT_AT=5 waits five seconds first)
+MX_UPDATE_CHECK=1 cargo run         # as if Check for Updates… had been chosen
 cargo run -- --glyph glyph.png      # the menu bar icon, enlarged
 ```
 
