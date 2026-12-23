@@ -4,11 +4,17 @@ A small native Mac app, written in Rust, for reprogramming the buttons of a Logi
 
 ![The MX Driver window: a 3D MX Master 4 with a labelled line to each control, and a side panel listing what each control does](assets/screenshot.png)
 
+## Download
+
+**[Download MX Driver for Mac](https://github.com/collective-sw/mx-driver/releases/latest/download/MX-Driver.dmg)**
+
+That link always gives the newest release. It needs a Mac with Apple silicon and macOS 12 or later. Open the disk image, drag MX Driver to Applications, and start it from there.
+
 The mouse floats in the middle of the window as a ray-marched 3D model. Drag to turn it all the way around, scroll to zoom. Every control has a line running to a label that says what it does right now. Click a label (or the control on the model) to change it.
 
 The model is built in code to the real mouse's proportions (12.8 cm long, 8.8 wide, 5.1 tall) and lit like a product photo. Under Colors in the side panel you can change the shell (graphite, pale grey, black, or anything from the picker) and the highlight used for the selected control.
 
-## Run it
+## Build it yourself
 
 ```sh
 ./scripts/bundle.sh          # builds dist/MX Driver.app
@@ -90,7 +96,7 @@ The unit tests replay the reports an MX Master 4 sends and check, for every rema
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-It builds the app for Apple silicon Macs (there is no Intel build), signs it with your Developer ID certificate, has Apple notarize it, and attaches `MX-Driver-0.1.0-apple-silicon.zip` to a GitHub release. It needs these repository secrets (Settings, Secrets and variables, Actions):
+It builds the app for Apple silicon Macs (there is no Intel build), signs it with your Developer ID certificate, has Apple notarize it, packs it into a disk image, and attaches that to a GitHub release as `MX-Driver.dmg`. The file name is the same for every release, which is what lets the download link above always point at the newest one. It needs these repository secrets (Settings, Secrets and variables, Actions):
 
 | Secret | What it is |
 | --- | --- |
@@ -102,7 +108,7 @@ It builds the app for Apple silicon Macs (there is no Intel build), signs it wit
 
 Both workflows run on GitHub's Intel Mac runners, because its Apple silicon runners were never assigned to this repo's jobs. The release still builds for Apple silicon (`MX_TARGET=aarch64-apple-darwin`).
 
-To make the same kind of build by hand: `MX_HARDENED=1 ./scripts/bundle.sh`.
+To make the same kind of build by hand: `MX_HARDENED=1 ./scripts/bundle.sh`, then `./scripts/dmg.sh` for the disk image.
 
 ## Developer commands
 

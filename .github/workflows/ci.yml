@@ -19,7 +19,8 @@ jobs:
     # jobs (capacity), the Intel ones start at once.
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v5
+      # v6 and later can check out this repository (it uses SHA-256 object ids).
+      - uses: actions/checkout@v7
 
       - name: Install Rust
         run: |
