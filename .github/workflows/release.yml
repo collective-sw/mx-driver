@@ -2,6 +2,7 @@ name: Release
 
 # Push a tag such as v0.1.0 (matching the version in Cargo.toml) to build,
 # sign and notarize the app and attach it to a GitHub release.
+# The app is built for Apple silicon only.
 on:
   push:
     tags: ["v*"]
@@ -28,7 +29,6 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Unit tests
         run: cargo test --locked
@@ -61,13 +61,15 @@ jobs:
           echo "MX_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
 
       - name: Build and sign the app
-        run: MX_UNIVERSAL=1 MX_HARDENED=1 ./scripts/bundle.sh
+        run: MX_HARDENED=1 ./scripts/bundle.sh
 
       - name: Check the signature
         run: |
           codesign --verify --strict --verbose=2 "dist/MX Driver.app"
           codesign --display --verbose=2 "dist/MX Driver.app" 2>&1 | grep -E "Authority=Developer ID Application|flags=.*runtime|Timestamp="
-          lipo -archs "dist/MX Driver.app/Contents/MacOS/MX Driver"
+          ARCHS=$(lipo -archs "dist/MX Driver.app/Contents/MacOS/MX Driver")
+          echo "Built for: $ARCHS"
+          [ "$ARCHS" = "arm64" ]
 
       - name: Notarize
         env:
@@ -94,7 +96,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ZIP="MX-Driver-${GITHUB_REF_NAME#v}-mac.zip"
+          ZIP="MX-Driver-${GITHUB_REF_NAME#v}-apple-silicon.zip"
           ditto -c -k --keepParent "dist/MX Driver.app" "$ZIP"
           shasum -a 256 "$ZIP"
           gh release create "$GITHUB_REF_NAME" "$ZIP" --title "MX Driver ${GITHUB_REF_NAME#v}" --generate-notes

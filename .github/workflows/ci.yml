@@ -23,7 +23,6 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
 
@@ -31,11 +30,13 @@ jobs:
         run: cargo test --locked
 
       # The same build the release makes, without a certificate.
-      - name: Build the app for Apple silicon and Intel
-        run: MX_UNIVERSAL=1 ./scripts/bundle.sh
+      - name: Build the app
+        run: ./scripts/bundle.sh
 
       - name: Check the app
         run: |
           codesign --verify --strict --verbose=2 "dist/MX Driver.app"
-          lipo -archs "dist/MX Driver.app/Contents/MacOS/MX Driver"
+          ARCHS=$(lipo -archs "dist/MX Driver.app/Contents/MacOS/MX Driver")
+          echo "Built for: $ARCHS"
+          [ "$ARCHS" = "arm64" ]
           "dist/MX Driver.app/Contents/MacOS/MX Driver" --glyph "$RUNNER_TEMP/glyph.png"

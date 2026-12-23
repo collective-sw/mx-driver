@@ -76,7 +76,7 @@ The unit tests replay the reports an MX Master 4 sends and check, for every rema
 
 ## CI and releases
 
-`.github/workflows/ci.yml` runs the unit tests and builds the app for Apple silicon and Intel on every pull request and every push to `main`.
+`.github/workflows/ci.yml` runs the unit tests and builds the app on every pull request and every push to `main`.
 
 `.github/workflows/release.yml` runs when you push a tag that matches the version in `Cargo.toml`:
 
@@ -84,7 +84,7 @@ The unit tests replay the reports an MX Master 4 sends and check, for every rema
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-It builds the app for both architectures, signs it with your Developer ID certificate, has Apple notarize it, and attaches `MX-Driver-0.1.0-mac.zip` to a GitHub release. It needs these repository secrets (Settings, Secrets and variables, Actions):
+It builds the app for Apple silicon Macs (there is no Intel build), signs it with your Developer ID certificate, has Apple notarize it, and attaches `MX-Driver-0.1.0-apple-silicon.zip` to a GitHub release. It needs these repository secrets (Settings, Secrets and variables, Actions):
 
 | Secret | What it is |
 | --- | --- |
@@ -94,7 +94,7 @@ It builds the app for both architectures, signs it with your Developer ID certif
 | `APPLE_TEAM_ID` | Your ten character team id |
 | `APPLE_APP_PASSWORD` | An app specific password for that Apple ID, made at account.apple.com |
 
-To make the same kind of build by hand: `MX_UNIVERSAL=1 MX_HARDENED=1 ./scripts/bundle.sh`.
+To make the same kind of build by hand: `MX_HARDENED=1 ./scripts/bundle.sh`.
 
 ## Developer commands
 

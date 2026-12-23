@@ -1,7 +1,6 @@
 #!/bin/bash
-# Build "MX Driver.app" into ./dist
+# Build "MX Driver.app" into ./dist, for the kind of Mac it is run on.
 #
-#   MX_UNIVERSAL=1        build for Apple silicon and Intel in one app
 #   MX_SIGN_IDENTITY=...  certificate to sign with (see the end of this file)
 #   MX_HARDENED=1         sign the way notarization needs: hardened runtime, timestamp
 set -euo pipefail
@@ -12,16 +11,9 @@ WORK=target/bundle
 rm -rf "$APP" "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$WORK/AppIcon.iconset"
 
-if [ "${MX_UNIVERSAL:-}" = 1 ]; then
-  cargo build --release --locked --target aarch64-apple-darwin
-  cargo build --release --locked --target x86_64-apple-darwin
-  BIN="$WORK/mx-driver"
-  lipo -create -output "$BIN" \
-    target/aarch64-apple-darwin/release/mx-driver target/x86_64-apple-darwin/release/mx-driver
-else
-  cargo build --release
-  BIN=target/release/mx-driver
-fi
+# On a build server (CI is set there) the dependency versions must match Cargo.lock.
+cargo build --release ${CI:+--locked}
+BIN=target/release/mx-driver
 
 cp "$BIN" "$APP/Contents/MacOS/MX Driver"
 
