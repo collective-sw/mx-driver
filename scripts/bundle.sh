@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build "MX Driver.app" into ./dist, for the kind of Mac it is run on.
 #
+#   MX_TARGET=...         build for another kind of Mac, e.g. aarch64-apple-darwin
 #   MX_SIGN_IDENTITY=...  certificate to sign with (see the end of this file)
 #   MX_HARDENED=1         sign the way notarization needs: hardened runtime, timestamp
 set -euo pipefail
@@ -12,14 +13,20 @@ rm -rf "$APP" "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$WORK/AppIcon.iconset"
 
 # On a build server (CI is set there) the dependency versions must match Cargo.lock.
-cargo build --release ${CI:+--locked}
-BIN=target/release/mx-driver
+if [ -n "${MX_TARGET:-}" ]; then
+  cargo build --release ${CI:+--locked} --target "$MX_TARGET"
+  BIN="target/$MX_TARGET/release/mx-driver"
+else
+  cargo build --release ${CI:+--locked}
+  BIN=target/release/mx-driver
+fi
 
 cp "$BIN" "$APP/Contents/MacOS/MX Driver"
 
-# The icon is a render of the same 3D model the app shows. A machine without
-# a usable graphics card (some build servers) falls back to the saved copy.
-"$BIN" --icon "$WORK/icon.png" || cp assets/icon.png "$WORK/icon.png"
+# The icon is a render of the same 3D model the app shows. A machine that
+# can't run the app (no usable graphics card, or built for another kind of
+# Mac) falls back to the saved copy.
+"$BIN" --icon "$WORK/icon.png" 2>/dev/null || cp assets/icon.png "$WORK/icon.png"
 for size in 16 32 128 256 512; do
   sips -z $size $size "$WORK/icon.png" --out "$WORK/AppIcon.iconset/icon_${size}x${size}.png" >/dev/null
   double=$((size * 2))

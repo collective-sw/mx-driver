@@ -100,6 +100,8 @@ It builds the app for Apple silicon Macs (there is no Intel build), signs it wit
 | `APPLE_TEAM_ID` | Your ten character team id |
 | `APPLE_APP_PASSWORD` | An app specific password for that Apple ID, made at account.apple.com |
 
+Both workflows run on GitHub's Intel Mac runners, because its Apple silicon runners were never assigned to this repo's jobs. The release still builds for Apple silicon (`MX_TARGET=aarch64-apple-darwin`).
+
 To make the same kind of build by hand: `MX_HARDENED=1 ./scripts/bundle.sh`.
 
 ## Developer commands

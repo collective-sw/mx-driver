@@ -13,7 +13,9 @@ permissions:
 jobs:
   release:
     name: Build, sign and notarize
-    runs-on: macos-latest
+    # An Intel Mac runner (GitHub's Apple silicon ones were never assigned to
+    # this repo's jobs), building for Apple silicon.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
 
@@ -29,6 +31,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+          rustup target add aarch64-apple-darwin
 
       - name: Unit tests
         run: cargo test --locked
@@ -61,7 +64,7 @@ jobs:
           echo "MX_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
 
       - name: Build and sign the app
-        run: MX_HARDENED=1 ./scripts/bundle.sh
+        run: MX_TARGET=aarch64-apple-darwin MX_HARDENED=1 ./scripts/bundle.sh
 
       - name: Check the signature
         run: |
