@@ -17,6 +17,21 @@ or, while developing, `cargo run --release`.
 
 The first time you assign a keystroke, macOS asks for Accessibility permission (System Settings, Privacy & Security, Accessibility). Without it the app can see button presses but can't type shortcuts for you. macOS ties that permission to the app's signature. Put a certificate hash from `security find-identity -v -p codesigning` in `.signing-identity` (or set `MX_SIGN_IDENTITY`) and `scripts/bundle.sh` signs with it, so the permission survives rebuilds. Without one the bundle is ad hoc signed and macOS asks again after each rebuild.
 
+## Supported mice
+
+Built for and tested with the **MX Master 4** on a Logi Bolt receiver. That is the only combination that has been tried on real hardware.
+
+The app talks to any Logitech mouse that offers the reprogrammable controls feature (`0x1b04`), so older MX Masters should connect too. What each one reports about itself (taken from the device listings the Solaar project publishes) suggests this, none of it tested:
+
+| Mouse | Buttons you can remap | Hold and move gestures | Thumb wheel modes | Status |
+| --- | --- | --- | --- | --- |
+| MX Master 4 | Wheel, mode shift, back, forward, gesture, haptic panel | Yes | Yes | Tested (Bolt) |
+| MX Master 3S, MX Master 3 | Wheel, mode shift, back, forward, gesture | Yes | Yes | Untested |
+| MX Master 2S | Wheel, mode shift, back, forward, gesture | Yes | No, it scrolls sideways only | Untested |
+| MX Master (the first one) | Wheel, mode shift, back, forward, gesture | No, a gesture button only runs its click action | No | Untested |
+
+Things to know with the older ones: the picture is always an MX Master 4 (controls a mouse doesn't have are left out of the list), connections over Bluetooth or a Unifying receiver are untested, and the 2S and the first MX Master can't report presses of buttons you haven't remapped, so those only light up for clicks inside the window.
+
 ## What you can assign
 
 | Control | Options |
