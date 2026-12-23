@@ -8,6 +8,7 @@ use crate::login;
 use crate::model::{self, PARTS, Part};
 use crate::scene::{self, Camera, FrameParams, SceneRenderer};
 use crate::tray::Tray;
+use crate::update::{self, Updater};
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2,
     pos2, vec2,
@@ -159,6 +160,10 @@ pub struct App {
     wheel_seen: u32,
 
     tray: Option<Tray>,
+    updater: Updater,
+    /// The update message on screen, and since when.
+    update_shown: (update::Status, f64),
+    quitting: bool,
     /// Running from the menu bar only since this time: no window, not in the Dock.
     tucked: Option<f64>,
     show_again: Option<f64>,
@@ -201,7 +206,13 @@ impl App {
 
         // Screenshots for development do without the menu bar icon.
         let shot = std::env::var("MX_SHOT").ok();
-        let tray = if shot.is_none() { Tray::new(cc.egui_ctx.clone()) } else { None };
+        let ctx = cc.egui_ctx.clone();
+        let updater = Updater::spawn(Box::new(move || ctx.request_repaint()));
+        let tray = if shot.is_none() { Tray::new(cc.egui_ctx.clone(), updater.clone()) } else { None };
+        // for development: as if "Check for Updates…" had been chosen
+        if std::env::var_os("MX_UPDATE_CHECK").is_some() {
+            updater.check_now();
+        }
 
         Self {
             device,
@@ -229,6 +240,9 @@ impl App {
             seen: HashMap::new(),
             wheel_seen: 0,
             tray,
+            updater,
+            update_shown: (update::Status::Idle, 0.0),
+            quitting: false,
             tucked: None,
             show_again: None,
             shot,
@@ -344,6 +358,96 @@ impl App {
         self.lit = self.flash.keys().fold(0, |mask, part| mask | 1 << (*part as u8));
         if self.lit != 0 {
             ctx.request_repaint();
+        }
+    }
+
+    /// Keep track of the updater: restart when a new version is in place,
+    /// and let short messages fade on their own.
+    fn follow_update(&mut self, ctx: &egui::Context, now: f64) {
+        let (status, _) = self.updater.status();
+        if status != self.update_shown.0 {
+            self.update_shown = (status.clone(), now);
+        }
+        match status {
+            update::Status::Restarting(_) if !self.quitting => {
+                self.quitting = true;
+                actions::quit_app();
+            }
+            // for development: install without waiting for a click
+            update::Status::Available(_) if std::env::var_os("MX_UPDATE_NOW").is_some() => self.updater.install(),
+            update::Status::UpToDate => {
+                let left = 6.0 - (now - self.update_shown.1);
+                if left <= 0.0 {
+                    self.updater.dismiss();
+                } else {
+                    ctx.request_repaint_after_secs(left as f32);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The small update notice in the bottom left corner of the stage.
+    fn update_notice(&mut self, ui: &mut Ui, rect: Rect) {
+        use update::Status;
+        let (status, asked) = self.updater.status();
+        let (text, clickable) = match &status {
+            Status::Available(v) => (format!("Update to {v}"), true),
+            Status::Downloading(v) => (format!("Downloading {v}"), false),
+            Status::Installing(v) => (format!("Installing {v}"), false),
+            Status::Restarting(_) => ("Restarting".to_string(), false),
+            Status::Checking if asked => ("Checking for updates".to_string(), false),
+            Status::UpToDate if asked => (format!("MX Driver {} is up to date", update::Version::current()), false),
+            Status::Failed(why) if asked => (format!("{why}. Open the download page"), true),
+            _ => return,
+        };
+        let painter = ui.painter().with_clip_rect(rect);
+        let galley = painter.layout_no_wrap(text, sans(12.5), INK);
+        let size = vec2(galley.size().x + 44.0, 30.0);
+        let chip = Rect::from_min_size(pos2(rect.left() + 22.0, rect.bottom() - 74.0), size);
+        let sense = if clickable { Sense::click() } else { Sense::hover() };
+        let resp = ui.interact(chip, ui.scope_id().with("update notice"), sense);
+        let hot = clickable && resp.hovered();
+        let fill = if hot { Color32::WHITE } else { Color32::from_rgba_unmultiplied(255, 255, 255, 215) };
+        painter.rect_filled(chip, CornerRadius::same(15), fill);
+        painter.rect_stroke(chip, CornerRadius::same(15), Stroke::new(1.0, HAIR), StrokeKind::Inside);
+
+        // a round badge with an arrow pointing down into a tray
+        let centre = pos2(chip.left() + 16.0, chip.center().y);
+        let busy = matches!(status, Status::Checking | Status::Downloading(_) | Status::Installing(_) | Status::Restarting(_));
+        let done = matches!(status, Status::UpToDate);
+        let badge = if done { GOOD } else if matches!(status, Status::Failed(_)) { WARN } else { accent() };
+        painter.circle_filled(centre, 9.0, badge);
+        let ink = if done || matches!(status, Status::Failed(_)) { Color32::WHITE } else { on_accent() };
+        let pen = Stroke::new(1.6, ink);
+        if done {
+            painter.line_segment([centre + vec2(-3.6, 0.2), centre + vec2(-1.0, 2.8)], pen);
+            painter.line_segment([centre + vec2(-1.0, 2.8), centre + vec2(3.8, -2.6)], pen);
+        } else {
+            // while working, the arrow keeps dropping
+            let drop = if busy { ((ui.input(|i| i.time) * 1.6).fract() as f32 - 0.5) * 3.0 } else { 0.0 };
+            let tip = centre + vec2(0.0, 2.6 + drop);
+            painter.line_segment([centre + vec2(0.0, -4.4 + drop), tip], pen);
+            painter.line_segment([tip + vec2(-3.0, -3.0), tip], pen);
+            painter.line_segment([tip + vec2(3.0, -3.0), tip], pen);
+            painter.line_segment([centre + vec2(-3.8, 5.0), centre + vec2(3.8, 5.0)], pen);
+            if busy {
+                ui.ctx().request_repaint();
+            }
+        }
+        painter.galley(pos2(chip.left() + 32.0, chip.center().y - galley.size().y * 0.5), galley, INK);
+
+        if clickable {
+            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+            if resp.clicked() {
+                match status {
+                    Status::Available(_) => self.updater.install(),
+                    _ => {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/latest", update::RELEASES)));
+                        self.updater.dismiss();
+                    }
+                }
+            }
         }
     }
 
@@ -468,8 +572,14 @@ impl eframe::App for App {
         if let Some(tray) = &self.tray {
             tray.set_login(self.at_login);
             tray.set_status(&self.menu_status());
+            let waiting = match self.updater.status().0 {
+                update::Status::Available(v) => Some(v.to_string()),
+                _ => None,
+            };
+            tray.set_update(waiting.as_deref());
         }
         self.note_presses(&ctx, now);
+        self.follow_update(&ctx, now);
         // Colours are saved once the pointer lets go, not on every drag step.
         if self.colours_dirty && !ctx.input(|i| i.pointer.any_down()) {
             self.colours_dirty = false;
@@ -507,7 +617,8 @@ impl eframe::App for App {
         }
 
         if let Some(path) = self.shot.clone() {
-            if !self.shot_sent && now > 2.2 {
+            let at = std::env::var("MX_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.2);
+            if !self.shot_sent && now > at {
                 self.shot_sent = true;
                 eprintln!("{} frames in {:.2}s", self.frames, now);
                 let ctx2 = ctx.clone();
@@ -797,6 +908,7 @@ impl App {
             sans(11.5),
             MUTED,
         );
+        self.update_notice(ui, rect);
     }
 }
 

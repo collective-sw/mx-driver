@@ -8,6 +8,7 @@ mod login;
 mod model;
 mod scene;
 mod tray;
+mod update;
 
 use eframe::egui;
 
