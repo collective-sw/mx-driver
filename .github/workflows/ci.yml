@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   test:
-    name: Test and build
+    name: Unit tests
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -26,17 +26,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # The app itself is only built by the release workflow.
       - name: Unit tests
         run: cargo test --locked
-
-      # The same build the release makes, without a certificate.
-      - name: Build the app
-        run: ./scripts/bundle.sh
-
-      - name: Check the app
-        run: |
-          codesign --verify --strict --verbose=2 "dist/MX Driver.app"
-          ARCHS=$(lipo -archs "dist/MX Driver.app/Contents/MacOS/MX Driver")
-          echo "Built for: $ARCHS"
-          [ "$ARCHS" = "arm64" ]
-          "dist/MX Driver.app/Contents/MacOS/MX Driver" --glyph "$RUNNER_TEMP/glyph.png"

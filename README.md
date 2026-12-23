@@ -82,7 +82,7 @@ The unit tests replay the reports an MX Master 4 sends and check, for every rema
 
 ## CI and releases
 
-`.github/workflows/ci.yml` runs the unit tests and builds the app on every pull request and every push to `main`.
+`.github/workflows/ci.yml` runs the unit tests on every pull request and every push to `main`. It does not build the app; only a release does.
 
 `.github/workflows/release.yml` runs when you push a tag that matches the version in `Cargo.toml`:
 
