@@ -61,6 +61,15 @@ impl ThumbWheelMode {
     }
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 /// How the mouse is drawn. Each colour is [red, green, blue].
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(default)]
@@ -86,6 +95,8 @@ pub struct Config {
     pub thumb_wheel: ThumbWheelMode,
     #[serde(default, rename = "colors")]
     pub colours: Colours,
+    #[serde(default)]
+    pub appearance: Appearance,
 }
 
 fn key(cid: u16) -> String {
@@ -162,6 +173,7 @@ mod tests {
         assert_eq!(json["buttons"]["0x0053"], serde_json::json!({ "type": "key", "code": 8, "mods": 1 }));
         assert_eq!(json["thumb_wheel"], "scroll");
         assert_eq!(json["colors"]["highlight"], serde_json::json!([255, 200, 31]));
+        assert_eq!(json["appearance"], "system");
     }
 
     #[test]
@@ -171,7 +183,18 @@ mod tests {
         assert_eq!(config.action(0x00c3).label(), "Mission Control");
         assert_eq!(config.thumb_wheel, ThumbWheelMode::Volume);
         assert_eq!(config.colours, Colours::default());
+        assert_eq!(config.appearance, Appearance::System);
         assert_eq!(serde_json::from_str::<Config>("{}").unwrap(), Config::default());
+    }
+
+    #[test]
+    fn appearance_round_trips_without_customising_controls() {
+        for appearance in [Appearance::System, Appearance::Light, Appearance::Dark] {
+            let config = Config { appearance, ..Config::default() };
+            let json = serde_json::to_string(&config).unwrap();
+            assert_eq!(serde_json::from_str::<Config>(&json).unwrap(), config);
+            assert!(!config.is_customised());
+        }
     }
 
     #[test]
