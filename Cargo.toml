@@ -1,6 +1,7 @@
+# Development placeholder version; release CI stamps it from the Git tag.
 [package]
 name = "mx-driver"
-version = "0.1.1"
+version = "0.0.0"
 edition = "2024"
 
 [dependencies]
