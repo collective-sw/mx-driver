@@ -96,11 +96,13 @@ The unit tests replay the reports an MX Master 4 sends and check, for every rema
 
 `.github/workflows/ci.yml` runs the unit tests on every pull request and every push to `main`. It does not build the app; only a release does.
 
-`.github/workflows/release.yml` runs when you push a tag that matches the version in `Cargo.toml`:
+`.github/workflows/release.yml` runs when you push a `vMAJOR.MINOR.PATCH` tag. The tag is the source of truth; no manual version bump is needed:
 
 ```sh
 git tag v0.1.0 && git push origin v0.1.0
 ```
+
+CI first stamps the tag's version into `Cargo.toml` and the root package entry in `Cargo.lock`, without changing dependency versions or committing those edits. The compiled updater and macOS bundle both read that version. The checked-in `0.0.0` is only a development placeholder. For a versioned local build, run `python3 scripts/set-release-version.py "$(git describe --tags --exact-match)"` before building (this modifies both Cargo files locally).
 
 It builds the app for Apple silicon Macs (there is no Intel build), signs it with your Developer ID certificate, has Apple notarize it, packs it into a disk image, and attaches that to a GitHub release as `MX-Driver.dmg`. The file name is the same for every release, which is what lets the download link above always point at the newest one. It needs these repository secrets (Settings, Secrets and variables, Actions):
 
