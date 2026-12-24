@@ -84,6 +84,8 @@ pub struct FrameParams {
     /// Shell and highlight colours as 0xRRGGBB.
     pub body: u32,
     pub accent: u32,
+    /// Centre and edge colours of the radial backdrop, as 0xRRGGBB.
+    pub backdrop: [u32; 2],
     pub debug_anchors: Vec<Vec3>,
 }
 
@@ -95,8 +97,7 @@ pub fn srgb(hex: u32) -> [f32; 4] {
     [ch(hex >> 16), ch(hex >> 8), ch(hex), 1.0]
 }
 
-pub const BACKDROP_CENTRE: u32 = 0xEEF0F2;
-pub const BACKDROP_EDGE: u32 = 0xC3C8D0;
+pub const LIGHT_BACKDROP: [u32; 2] = [0xEEF0F2, 0xC3C8D0];
 pub const ACCENT: u32 = 0xFFC81F;
 pub const BODY: u32 = 0x3C3D3F;
 
@@ -118,8 +119,8 @@ pub fn build_uniforms(p: &FrameParams, gamma_out: bool) -> Uniforms {
         cam_fwd: [b.fwd.x, b.fwd.y, b.fwd.z, if gamma_out { 1.0 } else { 0.0 }],
         viewport: [p.size_px[0], p.size_px[1], 0.0, if p.debug_anchors.is_empty() { 0.0 } else { 1.0 }],
         state: [p.hovered as f32, p.selected as f32, p.pressed_mask as f32, (p.time * 3.0).sin()],
-        bg_a: srgb(BACKDROP_CENTRE),
-        bg_b: srgb(BACKDROP_EDGE),
+        bg_a: srgb(p.backdrop[0]),
+        bg_b: srgb(p.backdrop[1]),
         accent: srgb(p.accent),
         shadow: [floor[0], floor[1], 0.62 * scale, strength],
         body: srgb(p.body),
@@ -259,6 +260,7 @@ pub fn render_png(
                 pressed_mask: state.2,
                 body: colours.0,
                 accent: colours.1,
+                backdrop: LIGHT_BACKDROP,
                 debug_anchors: anchors.to_vec(),
             },
         );

@@ -16,6 +16,8 @@ The mouse floats in the middle of the window as a ray-marched 3D model. Drag to 
 
 The model is built in code to the real mouse's proportions (12.8 cm long, 8.8 wide, 5.1 tall) and lit like a product photo. Under Colors in the side panel you can change the shell (graphite, pale grey, black, or anything from the picker) and the highlight used for the selected control.
 
+Under **Appearance** in the side panel, choose **System**, **Light**, or **Dark**. System follows macOS by default. Your choice is saved separately from the mouse and highlight colors.
+
 ## Build it yourself
 
 ```sh
@@ -72,7 +74,8 @@ Don't run it next to Logi Options+. Both would fight over the same buttons.
 | `src/device.rs` | Background thread: find the mouse, apply the plan, pass its reports on |
 | `src/buttons.rs` | The button logic with no hardware in it: what to ask of the mouse, what its reports mean, which actions follow |
 | `src/actions.rs` | Action catalogue and macOS event injection |
-| `src/config.rs` | Saved assignments and colors |
+| `src/config.rs` | Saved assignments, colors and appearance |
+| `src/theme.rs` | Light and dark palettes |
 | `src/login.rs` | Start at login |
 | `src/tray.rs` | Menu bar icon and menu, and the app menu at the top left |
 | `src/update.rs` | Looking for a newer release on GitHub and installing it |

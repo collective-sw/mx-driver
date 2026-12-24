@@ -2,11 +2,12 @@
 //! inspector on the right for changing what each control does.
 
 use crate::actions::{self, Action};
-use crate::config::{Config, ThumbWheelMode};
+use crate::config::{Appearance, Config, ThumbWheelMode};
 use crate::device::{self, Link, Snapshot};
 use crate::login;
 use crate::model::{self, PARTS, Part};
 use crate::scene::{self, Camera, FrameParams, SceneRenderer};
+use crate::theme::{self, Palette, accent, on_fill, pack};
 use crate::tray::Tray;
 use crate::update::{self, Updater};
 use eframe::egui::{
@@ -16,17 +17,7 @@ use eframe::egui::{
 use eframe::egui_wgpu;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 
-const INK: Color32 = Color32::from_rgb(0x15, 0x18, 0x1c);
-const INK_SOFT: Color32 = Color32::from_rgb(0x47, 0x4d, 0x56);
-const MUTED: Color32 = Color32::from_rgb(0x74, 0x7c, 0x87);
-const HAIR: Color32 = Color32::from_rgb(0xd3, 0xd7, 0xdd);
-const PANEL: Color32 = Color32::from_rgb(0xf6, 0xf7, 0xf8);
-const ROW_HOVER: Color32 = Color32::from_rgb(0xe9, 0xeb, 0xee);
-const AMBER: Color32 = Color32::from_rgb(0xff, 0xc8, 0x1f);
-const GOOD: Color32 = Color32::from_rgb(0x2c, 0x9a, 0x58);
-const WARN: Color32 = Color32::from_rgb(0xc4, 0x4f, 0x1b);
 const INSPECTOR_W: f32 = 336.0;
 
 const MOUSE_COLOURS: &[(&str, [u8; 3])] = &[
@@ -45,41 +36,6 @@ const HIGHLIGHT_COLOURS: &[(&str, [u8; 3])] = &[
     ("Violet", [0x9b, 0x7b, 0xff]),
     ("Ink", [0x15, 0x18, 0x1c]),
 ];
-
-/// The highlight colour the user picked, shared by every widget.
-static HIGHLIGHT: AtomicU32 = AtomicU32::new(0xffc81f);
-
-fn pack(rgb: [u8; 3]) -> u32 {
-    (rgb[0] as u32) << 16 | (rgb[1] as u32) << 8 | rgb[2] as u32
-}
-
-fn accent() -> Color32 {
-    let v = HIGHLIGHT.load(Ordering::Relaxed);
-    Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
-}
-
-fn accent_soft() -> Color32 {
-    let a = accent();
-    let lift = |c: u8| (c as f32 * 0.38 + 255.0 * 0.62) as u8;
-    Color32::from_rgb(lift(a.r()), lift(a.g()), lift(a.b()))
-}
-
-/// Ink or white, whichever reads better on top of the highlight.
-fn on_accent() -> Color32 {
-    let v = HIGHLIGHT.load(Ordering::Relaxed);
-    let c = scene::srgb(v);
-    let lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    if lum > 0.2 { INK } else { Color32::WHITE }
-}
-
-fn on_accent_quiet() -> Color32 {
-    on_accent().gamma_multiply(0.72)
-}
-
-fn set_highlight(ctx: &egui::Context, rgb: [u8; 3]) {
-    HIGHLIGHT.store(pack(rgb), Ordering::Relaxed);
-    ctx.all_styles_mut(|style| style.visuals.selection.bg_fill = accent_soft());
-}
 
 fn sans(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
@@ -177,14 +133,6 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, start_hidden: bool) -> Self {
         login::refresh();
         install_fonts(&cc.egui_ctx);
-        cc.egui_ctx.set_theme(egui::Theme::Light);
-        cc.egui_ctx.all_styles_mut(|style| {
-            style.visuals.panel_fill = PANEL;
-            style.visuals.window_fill = PANEL;
-            style.visuals.override_text_color = Some(INK);
-            style.visuals.selection.stroke = Stroke::new(1.0, INK);
-            style.spacing.item_spacing = vec2(8.0, 6.0);
-        });
 
         if let Some(rs) = cc.wgpu_render_state.as_ref() {
             let renderer = SceneRenderer::new(&rs.device, rs.target_format);
@@ -192,7 +140,7 @@ impl App {
         }
 
         let config = Config::load();
-        set_highlight(&cc.egui_ctx, config.colours.highlight);
+        theme::install(&cc.egui_ctx, config.appearance, config.colours.highlight);
         let ctx = cc.egui_ctx.clone();
         let device = device::Handle::spawn(config.clone(), Box::new(move || ctx.request_repaint()));
 
@@ -251,10 +199,14 @@ impl App {
         }
     }
 
-    fn commit(&mut self) {
+    fn save_config(&self) {
         if let Err(e) = self.config.save() {
             eprintln!("could not save settings: {e}");
         }
+    }
+
+    fn commit(&mut self) {
+        self.save_config();
         self.device.set_config(&self.config);
     }
 
@@ -389,6 +341,7 @@ impl App {
 
     /// The small update notice in the bottom left corner of the stage.
     fn update_notice(&mut self, ui: &mut Ui, rect: Rect) {
+        let palette = Palette::of(ui);
         use update::Status;
         let (status, asked) = self.updater.status();
         let (text, clickable) = match &status {
@@ -402,23 +355,23 @@ impl App {
             _ => return,
         };
         let painter = ui.painter().with_clip_rect(rect);
-        let galley = painter.layout_no_wrap(text, sans(12.5), INK);
+        let galley = painter.layout_no_wrap(text, sans(12.5), palette.ink);
         let size = vec2(galley.size().x + 44.0, 30.0);
         let chip = Rect::from_min_size(pos2(rect.left() + 22.0, rect.bottom() - 74.0), size);
         let sense = if clickable { Sense::click() } else { Sense::hover() };
         let resp = ui.interact(chip, ui.scope_id().with("update notice"), sense);
         let hot = clickable && resp.hovered();
-        let fill = if hot { Color32::WHITE } else { Color32::from_rgba_unmultiplied(255, 255, 255, 215) };
+        let fill = if hot { palette.raised } else { palette.raised.gamma_multiply(0.93) };
         painter.rect_filled(chip, CornerRadius::same(15), fill);
-        painter.rect_stroke(chip, CornerRadius::same(15), Stroke::new(1.0, HAIR), StrokeKind::Inside);
+        painter.rect_stroke(chip, CornerRadius::same(15), Stroke::new(1.0, palette.border), StrokeKind::Inside);
 
         // a round badge with an arrow pointing down into a tray
         let centre = pos2(chip.left() + 16.0, chip.center().y);
         let busy = matches!(status, Status::Checking | Status::Downloading(_) | Status::Installing(_) | Status::Restarting(_));
         let done = matches!(status, Status::UpToDate);
-        let badge = if done { GOOD } else if matches!(status, Status::Failed(_)) { WARN } else { accent() };
+        let badge = if done { palette.good } else if matches!(status, Status::Failed(_)) { palette.warn } else { accent() };
         painter.circle_filled(centre, 9.0, badge);
-        let ink = if done || matches!(status, Status::Failed(_)) { Color32::WHITE } else { on_accent() };
+        let ink = on_fill(badge);
         let pen = Stroke::new(1.6, ink);
         if done {
             painter.line_segment([centre + vec2(-3.6, 0.2), centre + vec2(-1.0, 2.8)], pen);
@@ -435,7 +388,7 @@ impl App {
                 ui.ctx().request_repaint();
             }
         }
-        painter.galley(pos2(chip.left() + 32.0, chip.center().y - galley.size().y * 0.5), galley, INK);
+        painter.galley(pos2(chip.left() + 32.0, chip.center().y - galley.size().y * 0.5), galley, palette.ink);
 
         if clickable {
             let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -583,9 +536,7 @@ impl eframe::App for App {
         // Colours are saved once the pointer lets go, not on every drag step.
         if self.colours_dirty && !ctx.input(|i| i.pointer.any_down()) {
             self.colours_dirty = false;
-            if let Err(e) = self.config.save() {
-                eprintln!("could not save settings: {e}");
-            }
+            self.save_config();
         }
         if let Some(p) = self.selected {
             if !self.present(p) {
@@ -593,14 +544,15 @@ impl eframe::App for App {
             }
         }
 
+        let palette = Palette::of(ui);
         egui::Panel::right("inspector")
             .exact_size(INSPECTOR_W)
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::new().fill(PANEL))
+            .frame(egui::Frame::new().fill(palette.panel))
             .show(ui, |ui| {
                 let r = ui.max_rect();
-                ui.painter().line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.0, HAIR));
+                ui.painter().line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.0, palette.border));
                 self.inspector(ui);
             });
 
@@ -650,6 +602,7 @@ fn save_png(path: &str, img: &egui::ColorImage) {
 
 impl App {
     fn stage(&mut self, ui: &mut Ui, rect: Rect) {
+        let palette = Palette::of(ui);
         let ctx = ui.ctx().clone();
         let ppp = ctx.pixels_per_point();
         let (time, dt, scroll, pinch, focused) =
@@ -813,12 +766,15 @@ impl App {
             pressed_mask: self.pressed_mask(),
             body: pack(self.config.colours.mouse),
             accent: pack(self.config.colours.highlight),
+            backdrop: palette.backdrop,
             debug_anchors: Vec::new(),
         };
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SceneCallback { params }));
 
         let painter = ui.painter().with_clip_rect(rect);
         let pressed = self.pressed_mask();
+        let highlight = accent();
+        let highlight_ink = on_fill(highlight);
         let mut clicked_label = None;
         for c in &callouts {
             let st = &self.labels[&c.part];
@@ -826,17 +782,9 @@ impl App {
             let is_hot = hovered_for_scene == Some(c.part);
             let is_down = pressed & (1 << (c.part as u8)) != 0;
 
-            let main_color = if is_sel || is_down {
-                on_accent()
-            } else if c.locked {
-                MUTED
-            } else if c.custom {
-                INK
-            } else {
-                INK_SOFT
-            };
-            let main = painter.layout_no_wrap(c.main.clone(), din(17.0), main_color);
-            let sub = painter.layout_no_wrap(c.sub.to_string(), sans(11.5), MUTED);
+            let highlighted = is_sel || is_down;
+            let main = painter.layout_no_wrap(c.main.clone(), din(17.0), Color32::PLACEHOLDER);
+            let sub = painter.layout_no_wrap(c.sub.to_string(), sans(11.5), Color32::PLACEHOLDER);
             let w = main.size().x.max(sub.size().x);
             let h = main.size().y + sub.size().y + 1.0;
             let left = if st.side == Side::Left { st.x - w } else { st.x };
@@ -858,7 +806,7 @@ impl App {
             let dir = if st.side == Side::Left { 1.0 } else { -1.0 };
             let elbow = pos2(edge_x + dir * 22.0, st.y);
             let strength: f32 = if is_sel || is_hot { 1.0 } else if c.visible { 0.62 } else { 0.22 };
-            let line = Stroke::new(if is_sel { 1.6 } else { 1.0 }, INK.gamma_multiply(strength));
+            let line = Stroke::new(if is_sel { 1.6 } else { 1.0 }, palette.ink.gamma_multiply(strength));
             painter.line_segment([pos2(edge_x + dir * 2.0, st.y), elbow], line);
             if c.visible || is_sel || is_hot {
                 painter.line_segment([elbow, c.anchor], line);
@@ -866,28 +814,29 @@ impl App {
                 painter.add(egui::Shape::dashed_line(&[elbow, c.anchor], line, 4.0, 4.0));
             }
             if c.visible {
-                painter.circle_filled(c.anchor, 4.6, Color32::WHITE);
-                painter.circle_filled(c.anchor, 2.9, if is_sel || is_hot || is_down { accent() } else { INK });
-                if is_sel || is_down {
-                    painter.circle_stroke(c.anchor, 7.5, Stroke::new(1.2, accent()));
+                painter.circle_filled(c.anchor, 4.6, palette.panel);
+                painter.circle_filled(c.anchor, 2.9, if highlighted || is_hot { highlight } else { palette.ink });
+                if highlighted {
+                    painter.circle_stroke(c.anchor, 7.5, Stroke::new(1.2, highlight));
                 }
             } else {
-                painter.circle_stroke(c.anchor, 3.2, Stroke::new(1.0, INK.gamma_multiply(strength)));
+                painter.circle_stroke(c.anchor, 3.2, Stroke::new(1.0, palette.ink.gamma_multiply(strength)));
             }
 
             // text
-            let fill = if is_sel || is_down {
-                accent()
+            let (fill, main_color, sub_color) = if highlighted {
+                (highlight, highlight_ink, highlight_ink)
             } else if is_hot && !c.locked {
-                accent_soft()
+                let fill = palette.accent_soft();
+                let ink = on_fill(fill);
+                (fill, ink, ink)
             } else {
-                PANEL.gamma_multiply(0.82)
+                let main_color = if c.locked { palette.muted } else if c.custom { palette.ink } else { palette.soft };
+                (palette.panel.gamma_multiply(0.92), main_color, palette.muted)
             };
             painter.rect_filled(chip, CornerRadius::same(7), fill);
             let align = |g: &Arc<egui::Galley>| if st.side == Side::Left { text_rect.right() - g.size().x } else { text_rect.left() };
             painter.galley(pos2(align(&main), text_rect.top()), main.clone(), main_color);
-            let sub_color = if is_sel || is_down { on_accent_quiet() } else { MUTED };
-            let sub = if is_sel || is_down { painter.layout_no_wrap(c.sub.to_string(), sans(11.5), sub_color) } else { sub };
             painter.galley(pos2(align(&sub), text_rect.top() + main.size().y + 1.0), sub, sub_color);
         }
         if let Some(p) = clicked_label {
@@ -906,7 +855,7 @@ impl App {
             Align2::LEFT_CENTER,
             "Drag to turn the mouse. Scroll to zoom. Double click to reset.",
             sans(11.5),
-            MUTED,
+            palette.muted,
         );
         self.update_notice(ui, rect);
     }
@@ -915,78 +864,85 @@ impl App {
 // ---------------------------------------------------------------- inspector
 
 fn heading(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(din(24.0)).color(INK));
+    let palette = Palette::of(ui);
+    ui.label(RichText::new(text).font(din(24.0)).color(palette.ink));
 }
 
 fn body(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(sans(12.5)).color(INK_SOFT));
+    let palette = Palette::of(ui);
+    ui.label(RichText::new(text).font(sans(12.5)).color(palette.soft));
 }
 
 fn section(ui: &mut Ui, text: &str) {
+    let palette = Palette::of(ui);
     ui.add_space(10.0);
-    ui.label(RichText::new(text).font(sans(11.5)).color(MUTED));
+    ui.label(RichText::new(text).font(sans(11.5)).color(palette.muted));
     ui.add_space(1.0);
 }
 
 /// A full width, clickable list row.
 fn row(ui: &mut Ui, title: &str, detail: Option<&str>, selected: bool) -> egui::Response {
+    let palette = Palette::of(ui);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
     let fill = if selected {
         accent()
     } else if resp.hovered() {
-        ROW_HOVER
+        palette.hover
     } else {
         Color32::TRANSPARENT
     };
     let p = ui.painter();
+    let ink = if selected { on_fill(fill) } else { palette.ink };
     p.rect_filled(rect, CornerRadius::same(6), fill);
-    p.text(rect.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, title, sans(13.0), if selected { on_accent() } else { INK });
+    p.text(rect.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, title, sans(13.0), ink);
     if let Some(d) = detail {
         p.text(
             rect.right_center() - vec2(10.0, 0.0),
             Align2::RIGHT_CENTER,
             d,
             sans(12.0),
-            if selected { on_accent_quiet() } else { MUTED },
+            if selected { ink } else { palette.muted },
         );
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn pill_button(ui: &mut Ui, text: &str, strong: bool) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(text.to_string(), sans(12.5), INK);
+    let palette = Palette::of(ui);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), sans(12.5), palette.ink);
     let (rect, resp) = ui.allocate_exact_size(galley.size() + vec2(22.0, 12.0), Sense::click());
     let fill = match (strong, resp.hovered()) {
         (true, false) => accent(),
-        (true, true) => accent_soft(),
+        (true, true) => palette.accent_soft(),
         (false, false) => Color32::TRANSPARENT,
-        (false, true) => ROW_HOVER,
+        (false, true) => palette.hover,
     };
     ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
     if !strong {
-        ui.painter().rect_stroke(rect, CornerRadius::same(7), Stroke::new(1.0, HAIR), StrokeKind::Inside);
+        ui.painter().rect_stroke(rect, CornerRadius::same(7), Stroke::new(1.0, palette.border), StrokeKind::Inside);
     }
-    let ink = if strong && !resp.hovered() { on_accent() } else { INK };
+    let ink = if strong { on_fill(fill) } else { palette.ink };
     ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, sans(12.5), ink);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A row of colour dots to choose from, with a picker for anything else.
 fn swatches(ui: &mut Ui, label: &str, presets: &[(&str, [u8; 3])], value: &mut [u8; 3]) {
+    let palette = Palette::of(ui);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let (r, _) = ui.allocate_exact_size(vec2(72.0, 28.0), Sense::hover());
-        ui.painter().text(r.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, label, sans(13.0), INK);
+        ui.painter().text(r.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, label, sans(13.0), palette.ink);
         for (name, rgb) in presets {
             let (r, resp) = ui.allocate_exact_size(vec2(24.0, 28.0), Sense::click());
             let on = value == rgb;
             let radius = if on { 7.0 } else { 9.0 };
             let p = ui.painter();
             if on {
-                p.circle_stroke(r.center(), 10.5, Stroke::new(1.6, INK));
+                p.circle_stroke(r.center(), 10.5, Stroke::new(1.6, palette.ink));
             }
             p.circle_filled(r.center(), radius, Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
-            p.circle_stroke(r.center(), radius, Stroke::new(1.0, Color32::from_black_alpha(46)));
+            p.circle_stroke(r.center(), radius, Stroke::new(1.0, palette.ink.gamma_multiply(0.24)));
             if resp.on_hover_text(*name).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 *value = *rgb;
             }
@@ -1011,45 +967,47 @@ impl App {
     }
 
     fn status_line(&self, ui: &mut Ui) {
+        let palette = Palette::of(ui);
         let (dot, text) = match self.snap.link {
-            Link::Connected => (GOOD, format!("Connected through the {}", self.snap.via)),
-            Link::Asleep => (AMBER, "Paired, but not answering. Wake it or switch it on.".to_string()),
-            Link::Searching => (MUTED, "Looking for a mouse".to_string()),
+            Link::Connected => (palette.good, format!("Connected through the {}", self.snap.via)),
+            Link::Asleep => (Color32::from_rgb(0xff, 0xc8, 0x1f), "Paired, but not answering. Wake it or switch it on.".to_string()),
+            Link::Searching => (palette.muted, "Looking for a mouse".to_string()),
         };
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(8.0, 16.0), Sense::hover());
             ui.painter().circle_filled(r.center(), 4.0, dot);
-            ui.label(RichText::new(text).font(sans(12.5)).color(INK_SOFT));
+            ui.label(RichText::new(text).font(sans(12.5)).color(palette.soft));
         });
         if let (Link::Connected, Some(b)) = (self.snap.link, self.snap.battery) {
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(26.0, 16.0), Sense::hover());
                 let shell = Rect::from_center_size(r.center() - vec2(1.0, 0.0), vec2(22.0, 10.0));
                 let p = ui.painter();
-                p.rect_stroke(shell, CornerRadius::same(3), Stroke::new(1.0, INK_SOFT), StrokeKind::Inside);
+                p.rect_stroke(shell, CornerRadius::same(3), Stroke::new(1.0, palette.soft), StrokeKind::Inside);
                 p.rect_filled(
                     Rect::from_min_size(shell.right_center() + vec2(1.0, -2.0), vec2(1.5, 4.0)),
                     CornerRadius::same(1),
-                    INK_SOFT,
+                    palette.soft,
                 );
                 let level = shell.shrink(2.0);
                 let w = level.width() * (b.percent as f32 / 100.0).clamp(0.05, 1.0);
-                let colour = if b.percent <= 15 && !b.charging { WARN } else { INK_SOFT };
+                let colour = if b.percent <= 15 && !b.charging { palette.warn } else { palette.soft };
                 p.rect_filled(Rect::from_min_size(level.min, vec2(w, level.height())), CornerRadius::same(1), colour);
                 let text = if b.charging { format!("{}% and charging", b.percent) } else { format!("{}% battery", b.percent) };
-                ui.label(RichText::new(text).font(sans(12.5)).color(INK_SOFT));
+                ui.label(RichText::new(text).font(sans(12.5)).color(palette.soft));
             });
         }
     }
 
     fn notices(&mut self, ui: &mut Ui) {
+        let palette = Palette::of(ui);
         if let Some(problem) = self.snap.problem.clone() {
-            notice(ui, WARN, &problem, None);
+            notice(ui, palette.warn, &problem, None);
         }
         if !self.can_post && self.config.is_customised() {
             let clicked = notice(
                 ui,
-                WARN,
+                palette.warn,
                 "macOS is blocking MX Driver from sending keystrokes, so your buttons won't do anything yet. Allow it under Accessibility.",
                 Some("Open Accessibility settings"),
             );
@@ -1067,6 +1025,7 @@ impl App {
 
         let mut pick = None;
         let mut reset = false;
+        let mut appearance = self.config.appearance;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             section(ui, "What each control does");
             for info in PARTS {
@@ -1089,9 +1048,17 @@ impl App {
             swatches(ui, "Highlight", HIGHLIGHT_COLOURS, &mut colours.highlight);
             if colours != self.config.colours {
                 self.config.colours = colours;
-                set_highlight(ui.ctx(), colours.highlight);
+                theme::set_highlight(ui.ctx(), colours.highlight);
                 self.colours_dirty = true;
             }
+
+            section(ui, "Appearance");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut appearance, Appearance::System, "System")
+                    .on_hover_text("Follow macOS appearance");
+                ui.selectable_value(&mut appearance, Appearance::Light, "Light");
+                ui.selectable_value(&mut appearance, Appearance::Dark, "Dark");
+            });
 
             if login::available() {
                 section(ui, "Always on");
@@ -1115,17 +1082,24 @@ impl App {
         if let Some(p) = pick {
             self.select(Some(p));
         }
+        if appearance != self.config.appearance {
+            self.config.appearance = appearance;
+            theme::set_appearance(ui.ctx(), appearance);
+            self.save_config();
+        }
         if reset {
-            // the controls go back to stock; the colours are a separate choice
-            self.config = Config { colours: self.config.colours, ..Config::default() };
+            // The controls go back to stock without changing how the app looks.
+            self.config.buttons.clear();
+            self.config.thumb_wheel = ThumbWheelMode::default();
             self.commit();
         }
     }
 
     fn editor(&mut self, ui: &mut Ui, part: Part) {
+        let palette = Palette::of(ui);
         let info = model::info(part);
         if ui
-            .add(egui::Label::new(RichText::new("‹  All controls").font(sans(12.5)).color(INK_SOFT)).sense(Sense::click()))
+            .add(egui::Label::new(RichText::new("‹  All controls").font(sans(12.5)).color(palette.soft)).sense(Sense::click()))
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .clicked()
         {
@@ -1298,11 +1272,12 @@ impl App {
 
 /// Returns true when the notice's button was clicked.
 fn notice(ui: &mut Ui, colour: Color32, text: &str, button: Option<&str>) -> bool {
+    let palette = Palette::of(ui);
     let mut clicked = false;
     ui.add_space(8.0);
     egui::Frame::new()
-        .fill(Color32::WHITE)
-        .stroke(Stroke::new(1.0, HAIR))
+        .fill(palette.raised)
+        .stroke(Stroke::new(1.0, palette.border))
         .corner_radius(CornerRadius::same(8))
         .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
@@ -1311,7 +1286,7 @@ fn notice(ui: &mut Ui, colour: Color32, text: &str, button: Option<&str>) -> boo
                 let (r, _) = ui.allocate_exact_size(vec2(8.0, 16.0), Sense::hover());
                 ui.painter().circle_filled(r.center(), 4.0, colour);
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(text).font(sans(12.5)).color(INK));
+                    ui.label(RichText::new(text).font(sans(12.5)).color(palette.ink));
                     if let Some(b) = button {
                         ui.add_space(4.0);
                         clicked = pill_button(ui, b, true).clicked();
@@ -1323,6 +1298,7 @@ fn notice(ui: &mut Ui, colour: Color32, text: &str, button: Option<&str>) -> boo
 }
 
 fn gesture_editor(ui: &mut Ui, current: &Action) -> Option<Action> {
+    let palette = Palette::of(ui);
     let Action::Gestures { tap, up, down, left, right } = current else { return None };
     let mut slots = [
         ("Click", (**tap).clone()),
@@ -1335,7 +1311,7 @@ fn gesture_editor(ui: &mut Ui, current: &Action) -> Option<Action> {
     egui::Frame::new().inner_margin(egui::Margin { left: 10, right: 4, top: 4, bottom: 6 }).show(ui, |ui| {
         for (name, action) in slots.iter_mut() {
             ui.horizontal(|ui| {
-                ui.add_sized(vec2(78.0, 22.0), egui::Label::new(RichText::new(*name).font(sans(12.5)).color(INK_SOFT)));
+                ui.add_sized(vec2(78.0, 22.0), egui::Label::new(RichText::new(*name).font(sans(12.5)).color(palette.soft)));
                 egui::ComboBox::from_id_salt(("gesture", *name))
                     .width(ui.available_width() - 8.0)
                     .selected_text(RichText::new(action.label()).font(sans(12.5)))

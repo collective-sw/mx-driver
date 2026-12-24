@@ -7,6 +7,7 @@ mod hidpp;
 mod login;
 mod model;
 mod scene;
+mod theme;
 mod tray;
 mod update;
 
